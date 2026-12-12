@@ -120,6 +120,9 @@ def file_reader(filename: str, autogen_names: bool | None = True) -> CrystalMap:
     if vendor in ["orix", "tsl"]:
         not_indexed = data_dict["prop"]["ci"] == -1
         data_dict["phase_id"][not_indexed] = -1
+    # Older multi-phase files use phase_id=0 for not_indexed points, remap to -1
+    if len(phases["ids"]) > 1:
+        data_dict["phase_id"][data_dict["phase_id"] == 0] = -1
 
     # Set scan unit
     if vendor == "astar":
@@ -399,7 +402,12 @@ def _get_phases_from_header(header: list[str]) -> tuple[dict, list]:
     # Ensure each phase has an ID (hopefully found in the header)
     phase_ids = [int(i) for i in phases["ids"]]
     if not len(phase_ids):
-        phase_ids += [i for i in range(n_phases)]
+        if n_phases == 1:
+            phase_ids += [0]
+        else:
+            # Older multi-phase files use 1-based phase_id (reversed relative to header order)
+            # ANG v7 files are still in reverse order, but contain '# Phase N' in header
+            phase_ids += list(range(n_phases, 0, -1))
     elif n_phases - len(phase_ids) > 0 and len(phase_ids) != 0:
         next_id = max(phase_ids) + 1
         n_left = n_phases - len(phase_ids)
